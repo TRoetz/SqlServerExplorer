@@ -35,7 +35,7 @@ public sealed class LineageStore : IDisposable
         using var tx = _con.BeginTransaction();
         var now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss");
         _snapshotId = Scalar("INSERT INTO snapshot(taken_at,server_name,tool_version) VALUES($t,$s,$v); SELECT last_insert_rowid();",
-            ("$t", now), ("$s", server.ServerName), ("$v", toolVersion));
+            ("$t", now), ("$s", server.ServerName), ("$v", (object?)toolVersion ?? DBNull.Value));
         _serverId = UpsertServer(server, now);
         _serverName = server.ServerName;
         if (!string.IsNullOrWhiteSpace(server.HostName) || !string.IsNullOrWhiteSpace(server.IpAddress))
