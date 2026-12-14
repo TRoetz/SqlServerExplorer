@@ -52,6 +52,10 @@ dotnet build WebApp/EstateDashboard.csproj -c Release
 SQLDOC_DB=estate.db dotnet run --project WebApp -c Release   # http://localhost:5000
 ```
 
+The EA file schema (capabilities, applications, concerns, infrastructure,
+package assessments) is documented by the worked example in
+[`SqlDocumenter/ea-example.json`](SqlDocumenter/ea-example.json).
+
 ## CLI reference (`sqldoc`)
 
 | Flag | Meaning |

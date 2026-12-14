@@ -1,0 +1,159 @@
+{
+  "capabilities": [
+    {
+      "name": "Customer Management",
+      "domain": "Sales",
+      "description": "Acquire, onboard and retain customers; single view of the customer."
+    },
+    {
+      "name": "Order Processing",
+      "parent": "Customer Management",
+      "domain": "Sales",
+      "description": "Capture, price and fulfil customer orders end to end."
+    },
+    {
+      "name": "Finance & Billing",
+      "domain": "Finance",
+      "description": "Invoicing, revenue recognition and financial reporting."
+    }
+  ],
+  "applications": [
+    {
+      "name": "CRM Portal",
+      "businessOwner": "VP Sales Operations",
+      "technicalOwner": "Apps Team Lead",
+      "lifecycle": "Production",
+      "investment": "Run",
+      "description": "Customer-facing portal for account and contact management.",
+      "valueStream": "Lead to Cash",
+      "businessValue": "High",
+      "technicalHealth": "Green",
+      "securityPosture": "Compliant",
+      "infoGovStatus": "Assessed",
+      "integrationHealth": "Healthy",
+      "dataDomains": "Customer, Sales",
+      "capabilities": ["Customer Management"],
+      "databases": ["CRM"]
+    },
+    {
+      "name": "Order Entry",
+      "businessOwner": "Director Order Management",
+      "technicalOwner": "Commerce Team Lead",
+      "lifecycle": "Production",
+      "investment": "Grow",
+      "description": "Web and call-centre order capture against the Orders database.",
+      "valueStream": "Lead to Cash",
+      "businessValue": "High",
+      "technicalHealth": "Amber",
+      "securityPosture": "Compliant",
+      "infoGovStatus": "Assessed",
+      "dataDomains": "Sales",
+      "capabilities": ["Order Processing"],
+      "databases": ["Orders"]
+    },
+    {
+      "name": "Billing Engine",
+      "businessOwner": "Controller",
+      "technicalOwner": "Finance Systems Lead",
+      "lifecycle": "Production",
+      "investment": "Run",
+      "description": "Rates, invoices and revenue recognition batch processing.",
+      "valueStream": "Quote to Cash",
+      "businessValue": "Critical",
+      "technicalHealth": "Green",
+      "securityPosture": "Compliant",
+      "dataDomains": "Finance",
+      "integrationHealth": "Healthy",
+      "capabilities": ["Finance & Billing"],
+      "databases": ["Finance"]
+    }
+  ],
+  "concerns": [
+    {
+      "name": "PCI-DSS Scope",
+      "category": "Security",
+      "description": "Cardholder data environment; annual assessment required.",
+      "tool": "Tenable.io",
+      "appliesTo": [
+        { "type": "Application", "name": "Billing Engine" },
+        { "type": "Database", "name": "Finance" }
+      ]
+    },
+    {
+      "name": "GDPR Personal Data",
+      "category": "Information Governance",
+      "description": "Contains EU personal data; retention and right-to-erasure obligations apply.",
+      "appliesTo": [
+        { "type": "Table", "name": "Customer", "database": "CRM" },
+        { "type": "View", "name": "vw_CustomerContacts", "database": "CRM" }
+      ]
+    },
+    {
+      "name": "SOX Financial Controls",
+      "category": "Compliance",
+      "description": "In scope for SOX ITGC; changes require four-eyes review.",
+      "parent": "PCI-DSS Scope",
+      "appliesTo": [
+        { "type": "Procedure", "name": "usp_PostInvoice", "database": "Finance" }
+      ]
+    }
+  ],
+  "infrastructure": {
+    "locations": [
+      {
+        "name": "DC-ATL-1",
+        "siteType": "Primary datacenter",
+        "address": "1 Contoso Way",
+        "city": "Atlanta",
+        "region": "US-East",
+        "notes": "Active-active with DC-DAL-1 via Always On.",
+        "racks": [
+          {
+            "name": "R12",
+            "row": "B",
+            "hosts": [
+              {
+                "name": "SQLNODE01",
+                "ip": "10.20.30.11",
+                "os": "Windows Server 2022",
+                "cpu": 16,
+                "memoryGb": 128,
+                "virtual": true,
+                "cluster": "CLUS-SQL-01",
+                "notes": "Primary replica host.",
+                "servers": ["sql-prd01.contoso.com"]
+              },
+              {
+                "name": "SQLNODE02",
+                "ip": "10.20.30.12",
+                "os": "Windows Server 2022",
+                "cpu": 16,
+                "memoryGb": 128,
+                "virtual": true,
+                "cluster": "CLUS-SQL-01",
+                "servers": ["sql-prd02.contoso.com"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "packageAssessments": [
+    {
+      "package": "\\Integration\\Finance\\LoadBilling",
+      "usesTaskFactory": true,
+      "businessService": "Invoice Processing",
+      "criticality": "High",
+      "rto": "4h",
+      "notes": "Uses Task Factory Excel source; owner sign-off pending."
+    },
+    {
+      "package": "[MSDB]\\Daily ETL\\NightlyRefresh",
+      "usesTaskFactory": false,
+      "businessService": "Management Reporting",
+      "criticality": "Medium",
+      "rto": "8h"
+    }
+  ]
+}
