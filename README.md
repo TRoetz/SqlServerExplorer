@@ -29,6 +29,10 @@ relationship (contains, uses, writes, executes, references) becomes an
 5. **Web dashboard** (EstateDashboard) — Overview, Impact Analysis, Assessment,
    Infrastructure, Databases drill-down, ER Diagram, Applications,
    Capabilities, Concerns, Timelines, Search.
+6. **Folder documentation** (`--doc-folder`) — one folder per database with
+   individual Markdown files for every table, view, procedure, and function,
+   plus a Mermaid ERD in each database's README. With `--assess-ai`, each
+   routine also gets an AI-generated assessment file.
 
 ## Quick start
 
@@ -47,6 +51,11 @@ dotnet build WebApp/EstateDashboard.csproj -c Release
 
 # Add the manual EA layer (capabilities/applications/concerns) and rebuild graph
 ./SqlDocumenter/bin/Release/net8.0/sqldoc.exe --sqlite estate.db --import-ea ea.json
+
+# Folder-per-database docs with Mermaid ERD + AI assessment of procs/functions
+./SqlDocumenter/bin/Release/net8.0/sqldoc.exe \
+    --server sql-qa01.contoso.com --trust-cert \
+    --doc-folder ./docs --assess-ai
 
 # Serve the dashboard
 SQLDOC_DB=estate.db dotnet run --project WebApp -c Release   # http://localhost:5000
@@ -72,6 +81,9 @@ package assessments) is documented by the worked example in
 | `--export-json <file>` | Export dashboard dataset |
 | `--include-system` | Include system databases |
 | `--no-ssrs` / `--no-agent` / `--no-ssis` | Skip those subsystems |
+| `--full-doc` | Verbose Markdown dictionary (per-table columns/indexes/FKs, routine definitions) |
+| `--doc-folder <path>` | Folder-per-database docs with individual object files + Mermaid ERD |
+| `--assess-ai` | AI-review each procedure/function via OpenAI-compatible endpoint (see below) |
 
 Store-only modes (`--import-ea`, `--build-graph`, `--graph`, `--export-json`)
 never connect to a server.
@@ -107,6 +119,52 @@ referencing tables, rolled up to the owning Application and Business Capability.
 
 The store path is resolved from `SQLDOC_DB` env var, first CLI arg,
 `StorePath` in `appsettings.json`, or `estate.db` by default.
+
+
+## Folder documentation & AI assessment
+
+`--doc-folder <path>` produces a folder-per-database structure:
+
+```
+docs/
+├── README.md                  server overview + database index
+├── Agent-Jobs.md              (if Agent detected)
+├── SSIS-Packages.md           (if SSIS detected)
+└── <DatabaseName>/
+    ├── README.md              database overview + Mermaid ERD
+    ├── Tables/                one .md per table (columns, indexes, FKs)
+    ├── Views/                 one .md per view
+    ├── Procedures/            one .md per procedure (+ _AI_Assessment.md if --assess-ai)
+    └── Functions/             one .md per function (+ _AI_Assessment.md if --assess-ai)
+```
+
+### AI assessment configuration
+
+With `--assess-ai`, each procedure and function is sent to an OpenAI-compatible
+chat endpoint for review (purpose, quality, performance, security, recommendations).
+Output lands as `<RoutineName>_AI_Assessment.md` alongside the routine's doc file.
+Already-assessed files are skipped on re-run.
+
+Configure in `SqlDocumenter/appsettings.json` (copied to output directory):
+
+```json
+{
+  "AiAssessment": {
+    "Endpoint": "http://localhost:11434",
+    "Model": "llama3.1",
+    "ApiKey": ""
+  }
+}
+```
+
+| Setting | Meaning |
+|---|---|
+| `Endpoint` | Base URL of an OpenAI-compatible server (Ollama, LM Studio, vLLM, OpenAI) |
+| `Model` | Model name the endpoint serves |
+| `ApiKey` | Optional Bearer token (leave empty for local endpoints) |
+
+The service tries `/v1/chat/completions` first, then falls back to
+`/chat/completions` for endpoints without the versioned prefix.
 
 ## Known limits
 

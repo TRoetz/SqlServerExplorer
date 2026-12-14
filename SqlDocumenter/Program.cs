@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using SqlDocumenter;
+using Microsoft.Extensions.Configuration;
 var opts = ParseArgs(args);
 if (opts is null) return 1;
 bool storeOnly = opts.GraphPath is not null || opts.ExportJsonPath is not null
@@ -55,8 +56,32 @@ try
     var filter = opts.Databases?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     var server = await inspector.InspectAsync(filter);
     Console.Error.WriteLine($"Documented {server.Databases.Count} database(s) on host {server.HostName} [{server.IpAddress}].");
-    await File.WriteAllTextAsync(opts.Output, new MarkdownWriter().Build(server));
+    await File.WriteAllTextAsync(opts.Output, new MarkdownWriter(opts.FullDoc).Build(server));
     Console.Error.WriteLine($"Written: {Path.GetFullPath(opts.Output)}");
+
+    // Folder-per-database documentation with optional AI assessment
+    if (!string.IsNullOrWhiteSpace(opts.DocFolder))
+    {
+        AiAssessmentService? aiService = null;
+        if (opts.AssessAi)
+        {
+            try
+            {
+                var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                    .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: true)
+                    .Build();
+                aiService = new AiAssessmentService(config);
+                Console.Error.WriteLine($"  AI assessment enabled: {aiService.ModelName} at configured endpoint");
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"  ⚠️ AI assessment disabled: {ex.Message}");
+            }
+        }
+        var folderWriter = new DocFolderWriter(opts.DocFolder, aiService);
+        await folderWriter.WriteAsync(server);
+        Console.Error.WriteLine($"  Folder documentation written to: {Path.GetFullPath(opts.DocFolder)}");
+    }
     if (!string.IsNullOrWhiteSpace(opts.SqlitePath))
     {
         Console.Error.WriteLine($"Persisting environment to {opts.SqlitePath} ...");
@@ -79,6 +104,7 @@ static Options? ParseArgs(string[] args)
     {
         Console.WriteLine("sqldoc - SQL Server -> Markdown + SQLite environment + EA knowledge graph.\n" +
             "  sqldoc --server <host> --output dict.md --sqlite estate.db [--import-ea ea.json] [--trust-cert]\n" +
+            "  sqldoc --server <host> --doc-folder ./docs [--assess-ai]    (folder-per-database docs)\n" +
             "  sqldoc --sqlite estate.db --import-ea ea.json    (import EA + rebuild graph)\n" +
             "  sqldoc --sqlite estate.db --build-graph          (rebuild graph)\n" +
             "  sqldoc --sqlite estate.db --graph estate.mmd [--graph-format mermaid|dot|graphml]\n" +
@@ -106,6 +132,9 @@ static Options? ParseArgs(string[] args)
             case "--no-agent": o.NoAgent = true; break;
             case "--no-ssis": o.NoSsis = true; break;
             case "--trust-cert": o.TrustCert = true; break;
+            case "--full-doc": o.FullDoc = true; break;
+            case "--doc-folder": o.DocFolder = Next(args, ref i); break;
+            case "--assess-ai": o.AssessAi = true; break;
             default: Console.Error.WriteLine($"Unknown argument: {args[i]}"); break;
         }
     return o;
@@ -113,7 +142,7 @@ static Options? ParseArgs(string[] args)
 }
 sealed class Options
 {
-    public string? Server, Connection, Databases, User, Password, SqlitePath, GraphPath, GraphFormat, ExportJsonPath, ImportEaPath;
+    public string? Server, Connection, Databases, User, Password, SqlitePath, GraphPath, GraphFormat, ExportJsonPath, ImportEaPath, DocFolder;
     public string Output = "sql-dictionary.md";
-    public bool BuildGraphOnly, IncludeSystem, NoSsrs, NoAgent, NoSsis, TrustCert;
+    public bool BuildGraphOnly, IncludeSystem, NoSsrs, NoAgent, NoSsis, TrustCert, FullDoc, AssessAi;
 }

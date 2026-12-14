@@ -88,7 +88,8 @@ SELECT CAST(SERVERPROPERTY('ServerName') AS nvarchar(256)) AS ServerName,
     private static async Task Columns(SqlConnection c, DatabaseInfo db)
     {
         const string sql = "SELECT s.name AS SchemaName,o.name AS ObjectName,col.column_id AS Ordinal,col.name AS ColumnName,t.name AS TypeName,col.max_length AS MaxLength,col.precision AS Precision,col.scale AS Scale,col.is_nullable AS IsNullable,col.is_identity AS IsIdentity,col.is_computed AS IsComputed,dc.definition AS DefaultDefinition,CASE WHEN pk.column_id IS NOT NULL THEN 1 ELSE 0 END AS IsPrimaryKey,CAST(ep.value AS nvarchar(1024)) AS Description FROM sys.columns col JOIN sys.objects o ON o.object_id=col.object_id JOIN sys.schemas s ON s.schema_id=o.schema_id JOIN sys.types t ON t.user_type_id=col.user_type_id LEFT JOIN sys.default_constraints dc ON dc.object_id=col.default_object_id LEFT JOIN sys.extended_properties ep ON ep.major_id=col.object_id AND ep.minor_id=col.column_id AND ep.name='MS_Description' LEFT JOIN (SELECT ic.object_id,ic.column_id FROM sys.index_columns ic JOIN sys.indexes i ON i.object_id=ic.object_id AND i.index_id=ic.index_id WHERE i.is_primary_key=1) pk ON pk.object_id=col.object_id AND pk.column_id=col.column_id WHERE o.type IN ('U','V') AND o.is_ms_shipped=0 ORDER BY s.name,o.name,col.column_id;";
-        var map = db.Tables.Concat(db.Views).ToDictionary(o => o.FullName, StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, SchemaObjectInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var o in db.Tables.Concat(db.Views)) map[o.FullName] = o;
         await using var cmd = new SqlCommand(sql, c); await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
         {
@@ -102,7 +103,8 @@ SELECT CAST(SERVERPROPERTY('ServerName') AS nvarchar(256)) AS ServerName,
     private static async Task Indexes(SqlConnection c, DatabaseInfo db)
     {
         const string sql = "SELECT s.name AS SchemaName,o.name AS ObjectName,i.name AS IndexName,i.type_desc AS IndexType,i.is_primary_key AS IsPrimaryKey,i.is_unique AS IsUnique,STUFF((SELECT ', '+col.name+CASE WHEN ic.is_descending_key=1 THEN ' DESC' ELSE '' END FROM sys.index_columns ic JOIN sys.columns col ON col.object_id=ic.object_id AND col.column_id=ic.column_id WHERE ic.object_id=i.object_id AND ic.index_id=i.index_id AND ic.is_included_column=0 ORDER BY ic.key_ordinal FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,2,'') AS KeyColumns,STUFF((SELECT ', '+col.name FROM sys.index_columns ic JOIN sys.columns col ON col.object_id=ic.object_id AND col.column_id=ic.column_id WHERE ic.object_id=i.object_id AND ic.index_id=i.index_id AND ic.is_included_column=1 ORDER BY ic.index_column_id FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,2,'') AS IncludedColumns FROM sys.indexes i JOIN sys.objects o ON o.object_id=i.object_id JOIN sys.schemas s ON s.schema_id=o.schema_id WHERE o.type='U' AND o.is_ms_shipped=0 AND i.type>0 ORDER BY s.name,o.name,i.index_id;";
-        var map = db.Tables.ToDictionary(o => o.FullName, StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, SchemaObjectInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in db.Tables) map[t.FullName] = t;
         await using var cmd = new SqlCommand(sql, c); await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
         {
@@ -113,7 +115,8 @@ SELECT CAST(SERVERPROPERTY('ServerName') AS nvarchar(256)) AS ServerName,
     private static async Task Fks(SqlConnection c, DatabaseInfo db)
     {
         const string sql = "SELECT s.name AS SchemaName,o.name AS ObjectName,fk.name AS FkName,STUFF((SELECT ', '+pc.name FROM sys.foreign_key_columns fkc JOIN sys.columns pc ON pc.object_id=fkc.parent_object_id AND pc.column_id=fkc.parent_column_id WHERE fkc.constraint_object_id=fk.object_id ORDER BY fkc.constraint_column_id FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,2,'') AS FkColumns,rs.name+'.'+ro.name AS ReferencedTable,STUFF((SELECT ', '+rc.name FROM sys.foreign_key_columns fkc JOIN sys.columns rc ON rc.object_id=fkc.referenced_object_id AND rc.column_id=fkc.referenced_column_id WHERE fkc.constraint_object_id=fk.object_id ORDER BY fkc.constraint_column_id FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,2,'') AS ReferencedColumns,fk.delete_referential_action_desc AS DeleteAction,fk.update_referential_action_desc AS UpdateAction FROM sys.foreign_keys fk JOIN sys.objects o ON o.object_id=fk.parent_object_id JOIN sys.schemas s ON s.schema_id=o.schema_id JOIN sys.objects ro ON ro.object_id=fk.referenced_object_id JOIN sys.schemas rs ON rs.schema_id=ro.schema_id ORDER BY s.name,o.name,fk.name;";
-        var map = db.Tables.ToDictionary(o => o.FullName, StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, SchemaObjectInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in db.Tables) map[t.FullName] = t;
         await using var cmd = new SqlCommand(sql, c); await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
         {

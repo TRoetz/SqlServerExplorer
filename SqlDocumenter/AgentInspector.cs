@@ -52,7 +52,8 @@ public sealed class AgentInspector
     private static async Task Schedules(SqlConnection c, AgentInfo a)
     {
         const string sql = "SELECT j.name AS JobName,s.name AS ScheduleName,s.enabled,s.freq_type,s.freq_interval,s.freq_subday_type,s.freq_subday_interval,s.active_start_time FROM dbo.sysjobs j JOIN dbo.sysjobschedules js ON js.job_id=j.job_id JOIN dbo.sysschedules s ON s.schedule_id=js.schedule_id ORDER BY j.name,s.name;";
-        var byName = a.Jobs.ToDictionary(j => j.Name, StringComparer.OrdinalIgnoreCase);
+        var byName = new Dictionary<string, AgentJobInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var j in a.Jobs) byName[j.Name] = j;
         await using var cmd = new SqlCommand(sql, c); await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
         {
@@ -64,7 +65,8 @@ public sealed class AgentInspector
     private static async Task LastRun(SqlConnection c, AgentInfo a)
     {
         const string sql = "WITH h AS (SELECT job_id,run_status,run_date,run_time,run_duration,ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY run_date DESC,run_time DESC) AS rn FROM dbo.sysjobhistory WHERE step_id=0) SELECT j.name AS JobName,h.run_status,h.run_date,h.run_time,h.run_duration FROM h JOIN dbo.sysjobs j ON j.job_id=h.job_id WHERE h.rn=1;";
-        var byName = a.Jobs.ToDictionary(j => j.Name, StringComparer.OrdinalIgnoreCase);
+        var byName = new Dictionary<string, AgentJobInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var j in a.Jobs) byName[j.Name] = j;
         await using var cmd = new SqlCommand(sql, c); await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
         {
