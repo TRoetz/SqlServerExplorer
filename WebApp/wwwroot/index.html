@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>SQL Estate Knowledge Graph</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+  :root { font-family:'Segoe UI',system-ui,sans-serif; --bg:#0f1115; --panel:#171a21; --line:#262b36; --muted:#8b93a7; --accent:#4285f4; --red:#ea4335; }
+  *{box-sizing:border-box;} body{margin:0;background:var(--bg);color:#e6e6e6;}
+  header{padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;}
+  h1{font-size:15px;margin:0;font-weight:600;white-space:nowrap;} .grow{flex:1;}
+  input[type=search]{background:#0f131a;border:1px solid var(--line);color:#e6e6e6;border-radius:8px;padding:7px 10px;width:340px;font-size:13px;}
+  .tabs{display:flex;gap:4px;padding:8px 16px 0;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap;}
+  .tab{padding:8px 14px;font-size:13px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;}
+  .tab.active{color:#fff;border-bottom-color:var(--accent);}
+  .cards{display:flex;gap:10px;padding:12px 20px;flex-wrap:wrap;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:96px;}
+  .card .n{font-size:20px;font-weight:700;} .card .l{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;}
+  .view{display:none;padding:0 20px 24px;} .view.active{display:block;}
+  svg.canvas{width:100%;height:66vh;background:#0d0f14;border:1px solid var(--line);border-radius:10px;}
+  .split{display:grid;grid-template-columns:320px 1fr;gap:14px;}
+  .list{background:var(--panel);border:1px solid var(--line);border-radius:10px;max-height:66vh;overflow:auto;}
+  .list .row{padding:7px 12px;font-size:13px;border-bottom:1px solid #21262f;cursor:pointer;display:flex;justify-content:space-between;}
+  .list .row:hover{background:#1e2430;} .list .row.sel{background:#243b55;}
+  .pill{font-size:10px;color:var(--muted);display:inline-block;background:#1a2030;border:1px solid #2a3346;border-radius:5px;padding:1px 6px;margin:1px 2px;}
+  .detail{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;max-height:70vh;overflow:auto;}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0 14px;}
+  th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #21262f;vertical-align:top;}
+  th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;}
+  h2{font-size:12px;text-transform:uppercase;color:var(--muted);letter-spacing:.05em;margin:16px 0 6px;}
+  h3{font-size:14px;margin:2px 0 8px;}
+  select{background:#0f131a;border:1px solid var(--line);color:#e6e6e6;border-radius:8px;padding:6px 8px;font-size:13px;}
+  .muted{color:var(--muted);} .mono{font-family:ui-monospace,Consolas,monospace;}
+  .node text{fill:#cdd3df;font-size:11px;} .node circle{cursor:pointer;}
+  .link{stroke:#4a5468;stroke-opacity:.6;} .link.xs{stroke:var(--red);stroke-dasharray:4 3;}
+  #searchResults{position:absolute;top:52px;right:20px;width:460px;max-height:60vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;z-index:20;display:none;box-shadow:0 8px 24px rgba(0,0,0,.4);}
+  #searchResults .row{padding:8px 12px;border-bottom:1px solid #21262f;cursor:pointer;font-size:13px;}
+  #searchResults .row:hover{background:#1e2430;}
+  .kind{font-size:10px;padding:1px 5px;border-radius:4px;background:#243b55;color:#9fd;margin-right:6px;}
+  .impactCards{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0;}
+  .ic{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:180px;flex:1;}
+  .ic h4{margin:0 0 6px;font-size:12px;color:var(--muted);text-transform:uppercase;}
+  .ic ul{margin:0;padding-left:16px;font-size:13px;} .ic li{margin:2px 0;}
+  .biz{background:#12331f;border:1px solid #34a853;border-radius:10px;padding:10px 14px;margin:8px 0;}
+  .biz .tag{display:inline-block;background:#0d2416;border:1px solid #34a853;color:#6ee7a0;border-radius:6px;padding:2px 8px;margin:2px 4px 2px 0;font-size:12px;}
+  .concern{background:#2a1636;border:1px solid #a855f7;border-radius:10px;padding:10px 14px;margin:8px 0;}
+  .concern .tag{display:inline-block;background:#1c0f26;border:1px solid #a855f7;color:#d6b4ff;border-radius:6px;padding:2px 8px;margin:2px 4px 2px 0;font-size:12px;}
+  .concern .cat{color:#c9a4ff;font-weight:600;}
+  .secTag{border-color:#ea4335 !important;color:#ff9b8f !important;background:#2a1210 !important;}
+  .danger{background:#3a1512;border:1px solid #ea4335;border-radius:10px;padding:10px 14px;margin:8px 0;}
+  .danger .tag{display:inline-block;background:#2a1210;border:1px solid #ea4335;color:#ff9b8f;border-radius:6px;padding:2px 8px;margin:2px 4px 2px 0;font-size:12px;}
+  .warnBanner{background:#3a2f10;border:1px solid #f9ab00;border-radius:10px;padding:10px 14px;margin:8px 0;color:#ffd479;}
+  .tfTag{display:inline-block;background:#3a2f10;border:1px solid #f9ab00;color:#ffd479;border-radius:6px;padding:1px 6px;margin:1px 3px;font-size:11px;}
+  .tree{font-size:13px;} .tree .loc{margin:10px 0;} .tree .rack{margin:4px 0 4px 16px;} .tree .host{margin:2px 0 2px 32px;}
+  .btn{background:#243b55;color:#9fd;border:1px solid #34557a;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;}
+  .badge{font-weight:700;padding:1px 7px;border-radius:5px;}
+  .bHigh{color:#ff9b8f;background:#2a1210;border:1px solid #ea4335;} .bMed{color:#ffd479;background:#3a2f10;border:1px solid #f9ab00;} .bLow{color:#6ee7a0;background:#0d2416;border:1px solid #34a853;}
+  .legend{font-size:11px;color:var(--muted);margin-top:8px;}
+  .swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 12px;vertical-align:middle;}
+</style>
+</head>
+<body>
+<header>
+  <h1>🕸️ SQL Estate Knowledge Graph</h1>
+  <div class="grow"></div>
+  <input id="search" type="search" placeholder="Search tables, apps, capabilities, reports, packages, jobs…" autocomplete="off"/>
+</header>
+<div id="searchResults"></div>
+
+<div class="tabs">
+  <div class="tab active" data-view="overview">Overview</div>
+  <div class="tab" data-view="impact">Impact Analysis</div>
+  <div class="tab" data-view="assess">Assessment</div>
+  <div class="tab" data-view="infra">Infrastructure</div>
+  <div class="tab" data-view="databases">Databases</div>
+  <div class="tab" data-view="er">ER Diagram</div>
+  <div class="tab" data-view="applications">Applications</div>
+  <div class="tab" data-view="capabilities">Capabilities</div>
+  <div class="tab" data-view="concerns">Concerns</div>
+  <div class="tab" data-view="timelines">Timelines</div>
+</div>
+
+<div class="cards" id="cards"></div>
+
+<div class="view active" id="view-overview">
+  <svg class="canvas" id="graph"></svg>
+  <div class="legend"><span class="swatch" style="background:#34a853"></span>database <span class="swatch" style="background:#ea4335"></span>cross-server link • node size = object count • drag to explore</div>
+</div>
+
+<div class="view" id="view-impact">
+  <div style="margin:8px 0" class="muted">Search a table above (or click one in ER / Databases) — then explore who depends on it, up to Business Capability.</div>
+  <div id="impactHead"></div>
+  <div id="impactBiz"></div>
+  <div id="impactConcerns"></div>
+  <div class="split">
+    <div id="impactPanels"></div>
+    <svg class="canvas" id="impactGraph" style="height:60vh"></svg>
+  </div>
+</div>
+
+<div class="view" id="view-assess">
+  <div style="margin:8px 0" class="muted">SSIS / runtime component assessment: which packages use <b>Task Factory</b> (or other 3rd-party runtimes), what business services they support, and the consequence of failure.</div>
+  <div id="assessSummary"></div>
+  <div class="detail"><table id="assessTable"></table></div>
+  <div class="legend">Consequence = business criticality + blast radius (apps/capabilities) + execution reliability + Task Factory runtime dependency.</div>
+</div>
+
+<div class="view" id="view-infra">
+  <div style="margin:8px 0" class="muted">Physical estate: Location → Rack → Host → Server. Click <b>What if we lose this</b> to see impacted databases, applications and capabilities.</div>
+  <div class="split">
+    <div class="detail" id="infraTree"></div>
+    <div class="detail" id="infraImpact"><span class="muted">Select a location or rack to model an outage.</span></div>
+  </div>
+</div>
+
+<div class="view" id="view-databases">
+  <div style="margin:8px 0"><select id="dbSelect"></select></div>
+  <div class="split"><div class="list" id="objList"></div><div class="detail" id="objDetail"><span class="muted">Select an object.</span></div></div>
+</div>
+
+<div class="view" id="view-er">
+  <div style="margin:8px 0"><select id="erSelect"></select> <span class="muted">Click a table to run Impact Analysis.</span></div>
+  <svg class="canvas" id="erGraph"></svg>
+</div>
+
+<div class="view" id="view-applications">
+  <div class="split"><div class="list" id="appList"></div><div class="detail" id="appDetail"><span class="muted">Select an application.</span></div></div>
+</div>
+
+<div class="view" id="view-capabilities"><div class="detail" id="capTree"></div></div>
+<div class="view" id="view-concerns"><div class="detail" id="concernList"></div></div>
+
+<div class="view" id="view-timelines">
+  <h2>SSIS package executions</h2><svg class="canvas" id="ssisTl" style="height:30vh"></svg>
+  <h2>SQL Agent job runs</h2><svg class="canvas" id="agentTl" style="height:30vh"></svg>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const api = p => fetch(p).then(r => r.json());
+const esc = s => (s==null?'':(''+s));
+
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active'); $('#view-'+t.dataset.view).classList.add('active');
+  const v=t.dataset.view;
+  if(v==='er') ensureEr(); if(v==='timelines') ensureTimelines(); if(v==='databases') ensureDatabases();
+  if(v==='applications') ensureApps(); if(v==='capabilities') ensureCaps(); if(v==='concerns') ensureConcerns();
+  if(v==='infra') ensureInfra(); if(v==='assess') ensureAssess();
+});
+
+let DASH;
+async function initOverview(){
+  DASH = await api('/api/dashboard'); const s=DASH.summary||{};
+  const cards=[['servers','Servers'],['databases','Databases'],['objects','Objects'],['applications','Applications'],
+    ['capabilities','Capabilities'],['concerns','Concerns'],['locations','Locations'],['hosts','Hosts'],
+    ['taskFactoryPackages','Task Factory Pkgs'],['graphNodes','Graph Nodes']];
+  d3.select('#cards').selectAll('div').data(cards).join('div').attr('class','card')
+    .html(d=>`<div class="n">${s[d[0]]??0}</div><div class="l">${d[1]}</div>`);
+  forceGraph('#graph', DASH.graph, { nodeR:d=>6+Math.sqrt((d.objects||1))*2, nodeColor:d3.scaleOrdinal(d3.schemeTableau10),
+    colorKey:d=>d.server, label:d=>d.database, linkClass:d=>'link'+(d.crossServer?' xs':''), linkWidth:d=>1+Math.min(d.weight||1,6),
+    title:d=>`${d.server}\n${d.database}\n${d.objects} objects` });
+}
+function forceGraph(sel,g,opt){
+  const svg=d3.select(sel); svg.selectAll('*').remove();
+  const W=svg.node().clientWidth,H=svg.node().clientHeight;
+  g={nodes:(g&&g.nodes)||[],links:(g&&g.links)||[]};
+  const sim=d3.forceSimulation(g.nodes).force('link',d3.forceLink(g.links).id(d=>d.id).distance(opt.distance||90))
+    .force('charge',d3.forceManyBody().strength(opt.charge||-280)).force('center',d3.forceCenter(W/2,H/2))
+    .force('collide',d3.forceCollide().radius(d=>(opt.nodeR?opt.nodeR(d):8)+8));
+  const defs=svg.append('defs');
+  defs.append('marker').attr('id','arrow').attr('viewBox','0 -5 10 10').attr('refX',22).attr('markerWidth',6).attr('markerHeight',6).attr('orient','auto').append('path').attr('d','M0,-5L10,0L0,5').attr('fill','#6b7690');
+  const link=svg.append('g').selectAll('line').data(g.links).join('line').attr('class',opt.linkClass||'link').attr('stroke-width',opt.linkWidth||1.2).attr('marker-end',opt.directed?'url(#arrow)':null);
+  const node=svg.append('g').selectAll('g').data(g.nodes).join('g').attr('class','node')
+    .call(d3.drag().on('start',(e,d)=>{if(!e.active)sim.alphaTarget(.3).restart();d.fx=d.x;d.fy=d.y;}).on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y;}).on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null;}))
+    .on('click',(e,d)=>opt.onClick&&opt.onClick(d));
+  node.append('circle').attr('r',opt.nodeR||8).attr('fill',d=>opt.fill?opt.fill(d):(opt.nodeColor?opt.nodeColor(opt.colorKey(d)):'#34a853')).attr('stroke','#0f1115').attr('stroke-width',1.5);
+  node.append('title').text(opt.title||(d=>d.id));
+  node.append('text').attr('x',12).attr('y',4).text(opt.label||(d=>d.id));
+  sim.on('tick',()=>{link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);node.attr('transform',d=>`translate(${d.x},${d.y})`);});
+}
+
+const typeColor = t => ({Capability:'#a855f7',Application:'#4285f4',Database:'#34a853',Table:'#34a853',View:'#0aa',Procedure:'#f9ab00',Function:'#f9ab00',Report:'#ea4335',SsisPackage:'#f9ab00',AgentJob:'#8ab4f8',Concern:'#c084fc',Location:'#8b5cf6',Rack:'#6366f1',Host:'#0ea5e9'}[t]||'#8b93a7');
+async function runImpact(nodeKey){
+  document.querySelector('.tab[data-view="impact"]').click();
+  const d = await api('/api/impact/'+encodeURIComponent(nodeKey));
+  $('#impactHead').innerHTML = `<h3>Impact of <span class="mono">${esc(d.focus)}</span></h3>`;
+  const biz = d.business||[]; const caps=biz.filter(x=>x.type==='Capability').map(x=>x.label); const apps=biz.filter(x=>x.type==='Application').map(x=>x.label);
+  $('#impactBiz').innerHTML = (caps.length||apps.length) ? `<div class="biz"><b>Business impact</b><br/>
+    ${caps.length?'Capabilities: '+caps.map(c=>`<span class="tag">✓ ${esc(c)}</span>`).join(''):''}
+    ${apps.length?'<br/>Applications: '+apps.map(a=>`<span class="tag">✓ ${esc(a)}</span>`).join(''):''}</div>` : '<div class="muted">No business mapping found.</div>';
+  const cc=d.concerns||[];
+  if(cc.length){ const byCat={}; cc.forEach(c=>{(byCat[c.category]=byCat[c.category]||[]).push(c);});
+    $('#impactConcerns').innerHTML=`<div class="concern"><b>Cross-cutting concerns in scope</b>`+Object.keys(byCat).map(cat=>`<div style="margin-top:6px"><span class="cat">${esc(cat)}:</span> `+byCat[cat].map(c=>`<span class="tag ${/security/i.test(cat)?'secTag':''}" title="on ${esc(c.on)} ${esc(c.onLabel)}">⚠ ${esc(c.concern)}</span>`).join('')+`</div>`).join('')+`</div>`;
+  } else $('#impactConcerns').innerHTML='';
+  const wanted=['Report','SsisPackage','AgentJob','Procedure','Function','Table','View','Application','Capability','Host','Rack','Location'];
+  const g=(d.grouped||[]).sort((a,b)=>wanted.indexOf(a.type)-wanted.indexOf(b.type));
+  $('#impactPanels').innerHTML='<h2>Used by / impacted</h2><div class="impactCards">'+g.map(row=>{const items=JSON.parse(row.items||'[]');return `<div class="ic"><h4>${esc(row.type)} (${row.count})</h4><ul>${items.slice(0,25).map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`;}).join('')+'</div>';
+  const sub=d.subgraph||{nodes:[],links:[]};
+  forceGraph('#impactGraph', sub, { directed:true, distance:110, charge:-320, nodeR:n=>n.id===sub.focus?12:8, fill:n=>n.id===sub.focus?'#ea4335':typeColor(n.type), label:n=>n.label, linkWidth:1.4, title:n=>`${n.type}\n${n.label}` });
+}
+
+// ---- Assessment (Task Factory / runtime / consequence of failure) ----
+let assessLoaded=false;
+function band(r){
+  const fr = r.executions ? r.failures/r.executions : 0;
+  let s = (r.highValue?3:0) + Math.min((r.capabilities||[]).length,3) + Math.min((r.applications||[]).length,2)
+        + (fr>=.4?3:fr>=.15?1:0) + (r.usesTaskFactory?1:0);
+  return { band: s>=5?'High':s>=3?'Medium':'Low', score:s, fr };
+}
+async function ensureAssess(){ if(assessLoaded)return; assessLoaded=true;
+  const [rows,tf] = await Promise.all([api('/api/assessment'), api('/api/taskfactory')]);
+  $('#assessSummary').innerHTML = `<div class="warnBanner"><b>⚙️ Runtime dependency:</b> ${tf.packages||0} package(s) use <b>Task Factory</b> across ${tf.components||0} component(s) — a licensed runtime / potential single point of failure.</div>`;
+  rows.sort((a,b)=>band(b).score-band(a).score);
+  const cell = v => (v||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join(' ')||'<span class="muted">—</span>';
+  const tfcell = v => (v||[]).map(x=>`<span class="tfTag">${esc(x)}</span>`).join(' ');
+  $('#assessTable').innerHTML =
+    '<tr><th>Package</th><th>Server</th><th>Task Factory</th><th>3rd-party</th><th>Business services</th><th>Reliability</th><th>Consequence</th></tr>' +
+    rows.map(r=>{const b=band(r); const cls=b.band==='High'?'bHigh':b.band==='Medium'?'bMed':'bLow';
+      return `<tr>
+        <td>${esc(r.name)}${r.criticality?` <span class="pill">${esc(r.criticality)}</span>`:''}</td>
+        <td class="muted">${esc(r.server)}</td>
+        <td>${r.usesTaskFactory?`⚠ ${tfcell(r.taskFactoryComponents)}`:'<span class="muted">no</span>'}</td>
+        <td>${cell(r.thirdParty)}</td>
+        <td>${cell((r.applications||[]).concat(r.capabilities||[]))}${r.businessService?`<br/><span class="muted">${esc(r.businessService)}</span>`:''}</td>
+        <td>${r.failures}/${r.executions} (${Math.round(b.fr*100)}%)</td>
+        <td><span class="badge ${cls}">${b.band}</span> <span class="muted">(${b.score})</span></td></tr>`;
+    }).join('') || '<tr><td class="muted">No SSIS packages found. Scan a server with SSIS, or add packageAssessments to ea.json.</td></tr>';
+}
+
+// ---- Infrastructure ----
+let infraLoaded=false, INFRA=[];
+async function ensureInfra(){ if(infraLoaded)return; infraLoaded=true;
+  INFRA = await api('/api/infrastructure');
+  let h='<h3>Physical estate</h3>';
+  INFRA.forEach(loc=>{
+    h+=`<div class="loc"><b>📍 ${esc(loc.location)}</b> <span class="pill">${esc(loc.siteType)||''} ${loc.city?'• '+esc(loc.city):''}</span>
+      <button class="btn" onclick="siteImpact('loc:${esc(loc.location)}')">What if we lose this →</button>`;
+    (loc.racks||[]).forEach(rk=>{
+      h+=`<div class="rack">🗄️ ${esc(rk.rack)} <button class="btn" onclick="siteImpact('rack:${esc(loc.location)}:${esc(rk.rack)}')">lose rack →</button>`;
+      (rk.hosts||[]).forEach(ho=>{ h+=`<div class="host">🖥️ ${esc(ho.host)} <span class="pill">${esc(ho.ip)||''} ${ho.os?'• '+esc(ho.os):''} ${ho.cluster?'• '+esc(ho.cluster):''}</span> → servers: ${(ho.servers||[]).map(esc).join(', ')||'(none mapped)'}</div>`; });
+      h+='</div>';
+    });
+    h+='</div>';
+  });
+  $('#infraTree').innerHTML = INFRA.length? h : '<div class="muted">No infrastructure imported. Add an "infrastructure" section to ea.json.</div>';
+}
+async function siteImpact(nodeKey){
+  const d = await api('/api/impact/site/'+encodeURIComponent(nodeKey));
+  const hosted = d.hosted||[]; const biz=d.business||[];
+  const racks=hosted.filter(x=>x.type==='Rack'); const hosts=hosted.filter(x=>x.type==='Host'); const dbs=hosted.filter(x=>x.type==='Database');
+  const caps=biz.filter(x=>x.type==='Capability').map(x=>x.label); const apps=biz.filter(x=>x.type==='Application').map(x=>x.label);
+  $('#infraImpact').innerHTML = `<h3>If we lose <span class="mono">${esc(d.focus)}</span></h3>
+    <div class="danger"><b>Directly lost</b><br/>
+      ${racks.length?'Racks: '+racks.map(r=>`<span class="tag">${esc(r.label)}</span>`).join(''):''}
+      ${hosts.length?'<br/>Hosts: '+hosts.map(hh=>`<span class="tag">${esc(hh.label)}</span>`).join(''):''}
+      <br/>Databases (${dbs.length}): ${dbs.map(db=>`<span class="tag">${esc(db.label)}</span>`).join('')||'<span class="muted">none</span>'}</div>
+    <div class="biz"><b>Business impact</b><br/>
+      Applications: ${apps.map(a=>`<span class="tag">✓ ${esc(a)}</span>`).join('')||'<span class="muted">none</span>'}
+      <br/>Capabilities: ${caps.map(c=>`<span class="tag">✓ ${esc(c)}</span>`).join('')||'<span class="muted">none</span>'}</div>`;
+}
+
+// ---- databases ----
+let DBS,dbLoaded=false;
+async function ensureDatabases(){ if(dbLoaded)return; dbLoaded=true;
+  DBS=await api('/api/databases');
+  const opts=DBS.map(d=>`<option value="${d.id}">${d.server} / ${d.database} — ${d.tables}T ${d.views}V ${d.procs}P</option>`).join('');
+  $('#dbSelect').innerHTML=opts; $('#erSelect').innerHTML=opts;
+  $('#dbSelect').onchange=()=>loadObjects(+$('#dbSelect').value);
+  if(DBS.length)loadObjects(DBS[0].id);
+}
+async function loadObjects(id){
+  const objs=await api(`/api/database/${id}/objects`);
+  const list=d3.select('#objList'); list.selectAll('*').remove();
+  list.selectAll('div').data(objs).join('div').attr('class','row')
+    .html(d=>`<span>${d.type==='Table'?'▦':d.type==='View'?'◫':d.type==='Procedure'?'⚙':'ƒ'} ${d.schema}.${d.name}</span><span class="pill">${d.columns||''}</span>`)
+    .on('click',(e,d)=>{document.querySelectorAll('#objList .row').forEach(r=>r.classList.remove('sel'));e.currentTarget.classList.add('sel');showObject(d.id);});
+  if(objs.length)showObject(objs[0].id);
+}
+async function showObject(objectId){
+  const o=await api(`/api/object/${objectId}`); const el=$('#objDetail');
+  const nodeKey=`obj:${o.server}.${o.database}.${o.schema}.${o.name}`;
+  let h=`<h3>${o.schema}.${o.name} <span class="pill">${o.type}</span> <button class="btn" style="float:right" onclick="runImpact('${nodeKey.replace(/'/g,"\\'")}')">Impact →</button></h3>`;
+  if(o.description)h+=`<div class="muted">${esc(o.description)}</div>`;
+  if(o.rows!=null)h+=`<div class="muted">rows: ${(o.rows||0).toLocaleString()} • ${o.sizeMb||0} MB</div>`;
+  if(o.columns&&o.columns.length){h+=`<h2>Columns (${o.columns.length})</h2><table><tr><th>#</th><th>Name</th><th>Type</th><th>Null</th><th>Key</th></tr>`+o.columns.map(c=>`<tr><td>${c.ordinal}</td><td>${esc(c.name)}</td><td class="mono">${esc(c.type)}</td><td>${c.nullable?'YES':'NO'}</td><td>${c.pk?'PK':''}${c.identity?' ID':''}</td></tr>`).join('')+`</table>`;}
+  if(o.indexes&&o.indexes.length){h+=`<h2>Indexes (${o.indexes.length})</h2><table><tr><th>Name</th><th>Type</th><th>Unique</th><th>Keys</th></tr>`+o.indexes.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.type)}</td><td>${i.unique?'✓':''}</td><td class="mono">${esc(i.keys)}</td></tr>`).join('')+`</table>`;}
+  if(o.foreignKeys&&o.foreignKeys.length){h+=`<h2>Foreign keys (${o.foreignKeys.length})</h2><table><tr><th>Name</th><th>Columns</th><th>References</th><th>On delete</th></tr>`+o.foreignKeys.map(f=>`<tr><td>${esc(f.name)}</td><td class="mono">${esc(f.columns)}</td><td class="mono">${esc(f.references)} (${esc(f.refColumns)})</td><td>${esc(f.onDelete)}</td></tr>`).join('')+`</table>`;}
+  if(o.parameters&&o.parameters.length){h+=`<h2>Parameters (${o.parameters.length})</h2><table><tr><th>Name</th><th>Type</th><th>Dir</th></tr>`+o.parameters.map(p=>`<tr><td>${esc(p.name)}</td><td class="mono">${esc(p.type)}</td><td>${p.output?'OUT':'IN'}</td></tr>`).join('')+`</table>`;}
+  el.innerHTML=h;
+}
+
+// ---- ER ----
+let erLoaded=false;
+function ensureEr(){
+  if(!dbLoaded){ensureDatabases().then(()=>{if(!erLoaded){erLoaded=true;$('#erSelect').onchange=()=>loadEr(+$('#erSelect').value);if(DBS.length)loadEr(DBS[0].id);}});return;}
+  if(erLoaded)return; erLoaded=true; $('#erSelect').onchange=()=>loadEr(+$('#erSelect').value); if(DBS&&DBS.length)loadEr(DBS[0].id);
+}
+async function loadEr(id){
+  const er=await api(`/api/database/${id}/er`); const dbObj=DBS.find(d=>d.id===id);
+  forceGraph('#erGraph', er, { directed:true, distance:120, charge:-360, nodeR:d=>8+Math.sqrt((d.columns||1))*2, fill:()=>'#34a853', label:d=>d.name, linkClass:d=>'link'+(/cascade/i.test(d.onDelete||'')?' xs':''), linkWidth:1.4, title:d=>`${d.id}\n${d.columns} columns`, onClick:d=>{ const key=`obj:${dbObj.server}.${dbObj.database}.${d.id}`; runImpact(key); } });
+}
+
+// ---- Apps / Caps / Concerns ----
+let appsLoaded=false, APPS=[];
+async function ensureApps(){ if(appsLoaded)return; appsLoaded=true;
+  APPS=await api('/api/applications');
+  const list=d3.select('#appList'); list.selectAll('*').remove();
+  list.selectAll('div').data(APPS).join('div').attr('class','row').html(d=>`<span>${esc(d.name)}</span><span class="pill">${(d.databases||[]).length} DB</span>`)
+    .on('click',(e,d)=>{document.querySelectorAll('#appList .row').forEach(r=>r.classList.remove('sel'));e.currentTarget.classList.add('sel');showApp(d);});
+  if(APPS.length)showApp(APPS[0]);
+}
+function showApp(a){
+  let h=`<h3>${esc(a.name)}</h3><div class="muted">Business owner: ${esc(a.businessOwner)} • Technical owner: ${esc(a.technicalOwner)} • Lifecycle: ${esc(a.lifecycle)}</div>`;
+  h+=`<h2>12-layer attributes</h2><table>`+
+    [['Value Stream',a.valueStream],['Business Value',a.businessValue],['Technical Health',a.technicalHealth],['Security',a.securityPosture],['Info Governance',a.infoGovStatus],['Integration',a.integrationHealth],['Data Domains',a.dataDomains],['Investment',a.investment]]
+    .filter(x=>x[1]).map(x=>`<tr><td class="muted">${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('')+`</table>`;
+  h+=`<h2>Capabilities</h2>`+((a.capabilities||[]).map(c=>`<span class="tag" style="display:inline-block;background:#241a33;border:1px solid #a855f7;color:#d6b4ff;border-radius:6px;padding:2px 8px;margin:2px 4px 0 0;font-size:12px">${esc(c)}</span>`).join(' ')||'<span class="muted">none</span>');
+  h+=`<h2>Databases</h2>`+((a.databases||[]).map(db=>`<span class="tag" style="display:inline-block;background:#0d2416;border:1px solid #34a853;color:#6ee7a0;border-radius:6px;padding:2px 8px;margin:2px 4px 0 0;font-size:12px">${esc(db)}</span>`).join(' ')||'<span class="muted">none</span>');
+  $('#appDetail').innerHTML=h;
+}
+let capsLoaded=false;
+async function ensureCaps(){ if(capsLoaded)return; capsLoaded=true;
+  const caps=await api('/api/capabilities');
+  $('#capTree').innerHTML='<h3>Capability → Applications</h3>'+caps.map(c=>`<div style="margin:8px 0"><b>${esc(c.name)}</b> <span class="muted">${esc(c.domain||'')}</span><div>${(c.applications||[]).map(a=>`<span class="tag" style="display:inline-block;background:#1a2333;border:1px solid #4285f4;color:#9fd;border-radius:6px;padding:2px 8px;margin:2px 4px 0 0;font-size:12px">${esc(a)}</span>`).join(' ')||'<span class="muted">no applications mapped</span>'}</div></div>`).join('');
+}
+let concernsLoaded=false;
+async function ensureConcerns(){ if(concernsLoaded)return; concernsLoaded=true;
+  const cc=await api('/api/concerns'); const byCat={}; cc.forEach(c=>{(byCat[c.category]=byCat[c.category]||[]).push(c);});
+  $('#concernList').innerHTML='<h3>Cross-cutting concern overlays</h3>'+(cc.length? Object.keys(byCat).sort().map(cat=>`<h2>${esc(cat)}</h2>`+byCat[cat].map(c=>`<div style="margin:8px 0"><b>${esc(c.name)}</b> ${c.tool?`<span class="pill">🔧 ${esc(c.tool)}</span>`:''} ${c.description?`<span class="muted">— ${esc(c.description)}</span>`:''}<div>${(c.appliesTo||[]).map(t=>`<span class="tag ${/security/i.test(cat)?'secTag':''}" style="display:inline-block;background:#1c0f26;border:1px solid #a855f7;color:#d6b4ff;border-radius:6px;padding:2px 8px;margin:2px 4px 0 0;font-size:12px">${esc(t.type)}: ${esc(t.name)}${t.database?' ('+esc(t.database)+')':''}</span>`).join('')||'<span class="muted">no assignments</span>'}</div></div>`).join('')).join('') : '<div class="muted">No concerns imported.</div>');
+}
+
+// ---- timelines ----
+let tlLoaded=false;
+async function ensureTimelines(){ if(tlLoaded)return; tlLoaded=true;
+  const [ssis,agent]=await Promise.all([api('/api/timeline/ssis'),api('/api/timeline/agent')]);
+  timeline('#ssisTl',ssis,d=>d.start,d=>d.package,d=>d.duration,d=>d.status);
+  timeline('#agentTl',agent,d=>d.run,d=>d.job,d=>d.duration,d=>d.status);
+}
+function timeline(sel,rows,tf,lf,df,sf){
+  const svg=d3.select(sel); svg.selectAll('*').remove();
+  const W=svg.node().clientWidth,H=svg.node().clientHeight,m={l:130,r:16,t:12,b:24};
+  if(!rows||!rows.length){svg.append('text').attr('x',20).attr('y',30).attr('fill','#8b93a7').text('No history.');return;}
+  const parse=s=>new Date((s||'').replace(' ','T'));
+  rows=rows.map(r=>({...r,_t:parse(tf(r))})).filter(r=>!isNaN(r._t));
+  const lanes=Array.from(new Set(rows.map(lf)));
+  const x=d3.scaleTime().domain(d3.extent(rows,r=>r._t)).range([m.l,W-m.r]);
+  const y=d3.scaleBand().domain(lanes).range([m.t,H-m.b]).padding(0.3);
+  const maxDur=d3.max(rows,df)||1;
+  svg.append('g').attr('transform',`translate(0,${H-m.b})`).call(d3.axisBottom(x).ticks(6)).attr('color','#8b93a7');
+  svg.append('g').selectAll('text.lane').data(lanes).join('text').attr('x',8).attr('y',d=>y(d)+y.bandwidth()/2+3).attr('fill','#cdd3df').attr('font-size',11).text(d=>d.length>20?d.slice(0,19)+'…':d);
+  svg.append('g').selectAll('rect').data(rows).join('rect').attr('x',r=>x(r._t)-3).attr('width',6).attr('y',r=>{const h=6+(df(r)/maxDur)*(y.bandwidth()-6);return y(lf(r))+(y.bandwidth()-h);}).attr('height',r=>6+(df(r)/maxDur)*(y.bandwidth()-6)).attr('rx',2).attr('fill',r=>/succeed|success/i.test(sf(r))?'#34a853':/fail|error/i.test(sf(r))?'#ea4335':'#f9ab00').append('title').text(r=>`${lf(r)}\n${tf(r)}\n${sf(r)} • ${df(r)}s`);
+}
+
+// ---- search ----
+let searchTimer;
+$('#search').addEventListener('input',e=>{
+  clearTimeout(searchTimer); const q=e.target.value.trim();
+  if(q.length<2){$('#searchResults').style.display='none';return;}
+  searchTimer=setTimeout(async()=>{
+    const rows=await api('/api/search?q='+encodeURIComponent(q)); const box=$('#searchResults');
+    if(!rows.length){box.innerHTML='<div class="row muted">No matches</div>';box.style.display='block';return;}
+    box.innerHTML=rows.map(r=>`<div class="row" data-kind="${r.kind}" data-key="${esc(r.nodeKey)}"><span class="kind">${r.kind}</span>${esc(r.name)}<div class="muted" style="font-size:11px">${esc(r.server)||''}${r.db?' / '+esc(r.db):''} • ${esc(r.detail)||''}</div></div>`).join('');
+    box.querySelectorAll('.row').forEach(row=>row.onclick=()=>{$('#searchResults').style.display='none';const key=row.dataset.key;if(key&&key!=='null'&&key!=='undefined')runImpact(key);});
+    box.style.display='block';
+  },180);
+});
+document.addEventListener('click',e=>{if(!e.target.closest('#searchResults')&&e.target.id!=='search')$('#searchResults').style.display='none';});
+
+initOverview();
+</script>
+</body>
+</html>

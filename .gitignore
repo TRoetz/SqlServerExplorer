@@ -1,0 +1,26 @@
+# Build results
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+out/
+
+# Visual Studio / Rider
+.vs/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Databases (never commit estate.db / SQLite data)
+*.db
+*.sqlite
+*.sqlite3
+
+# Windows shortcuts
+*.lnk
+
+# OS
+Thumbs.db
+.DS_Store
