@@ -24,3 +24,8 @@ out/
 # OS
 Thumbs.db
 .DS_Store
+
+# Secrets / local config (never commit)
+appsettings.json
+*.pfx
+*.key
